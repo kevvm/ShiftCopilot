@@ -6,6 +6,8 @@ ShiftCopilot permite a gerentes y supervisores de planta consultar métricas ope
 
 La IA traduce cada pregunta a SQL, el backend valida esa consulta antes de ejecutarla y cada interacción queda registrada en una tabla de auditoría.
 
+![Tablero de KPIs de ShiftCopilot](docs/img/tablero.png)
+
 ---
 
 ## Funcionalidades
@@ -21,6 +23,30 @@ La IA traduce cada pregunta a SQL, el backend valida esa consulta antes de ejecu
   - un resumen ejecutivo redactado por la IA.
 - **Acta de cambio de turno:** la IA redacta en Markdown el resumen del turno, los indicadores por línea, las incidencias, la comparación con el histórico y las recomendaciones para el turno entrante. Usa únicamente datos reales de la base.
 - **Auditoría:** cada consulta queda registrada con su SQL, latencia, tokens consumidos y estado, incluidos los intentos bloqueados.
+
+## Capturas de pantalla
+
+### Tablero de KPIs
+
+La imagen del inicio muestra el tablero: tarjetas de indicadores, mapa de calor de OEE por línea y turno, tendencia diaria y principales paros. La anomalía de la Línea 2 en el turno nocturno (OEE de 64,7 %) resalta frente al resto de la planta.
+
+### Copiloto Text-to-SQL
+
+Pregunta en lenguaje natural, resumen ejecutivo de la IA, el SQL validado que se ejecutó y la tabla de resultados, con latencia y tokens consumidos.
+
+![Copiloto Text-to-SQL](docs/img/copiloto.png)
+
+### Acta de cambio de turno
+
+Acta redactada por la IA con los datos reales del turno: resumen, indicadores por línea, incidencias, comparación con el histórico y recomendaciones para el turno entrante.
+
+![Acta de cambio de turno](docs/img/acta.png)
+
+### Auditoría de consultas
+
+Registro de cada consulta con su estado. Incluye las respuestas exitosas, las preguntas que la IA rechazó (`sin_respuesta`) y los fallos de conexión con la IA (`error_ia`).
+
+![Auditoría de consultas IA](docs/img/auditoria.png)
 
 ## Stack tecnológico
 
@@ -165,6 +191,8 @@ Abre <http://localhost:3000>.
 
 ```
 ShiftCopilot/
+├── docs/
+│   └── img/              # Capturas de pantalla del README
 ├── public/
 │   └── index.html        # Interfaz: tablero, copiloto, acta y auditoría
 ├── sql/
