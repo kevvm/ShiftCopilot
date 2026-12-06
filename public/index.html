@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShiftCopilot · Copiloto de producción</title>
+<style>
+  :root {
+    --fondo: #0e1318;
+    --panel: #161d24;
+    --panel-2: #1d2630;
+    --borde: #2a3541;
+    --texto: #e6edf3;
+    --texto-2: #9aa7b4;
+    --acento: #f5a524;
+    --ok: #3ecf8e;
+    --alerta: #f5a524;
+    --critico: #ef5350;
+    --info: #4fa3f7;
+    --radio: 10px;
+    --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--fondo);
+    color: var(--texto);
+    line-height: 1.5;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+    padding: 12px 24px;
+    background: rgba(14, 19, 24, 0.95);
+    border-bottom: 1px solid var(--borde);
+    backdrop-filter: blur(6px);
+  }
+  .marca { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+  .marca .logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--acento); color: #111;
+    display: grid; place-items: center; font-weight: 800;
+  }
+  .marca h1 { font-size: 1.1rem; margin: 0; }
+  .marca small { color: var(--texto-2); display: block; font-size: 0.75rem; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  label { display: flex; flex-direction: column; font-size: 0.7rem; color: var(--texto-2); gap: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+  input, select, textarea, button {
+    font: inherit; color: var(--texto);
+    background: var(--panel-2); border: 1px solid var(--borde); border-radius: 8px;
+    padding: 6px 10px;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
+  button { cursor: pointer; font-weight: 600; }
+  button.primario { background: var(--acento); color: #111; border-color: var(--acento); }
+  button.primario:hover { filter: brightness(1.08); }
+  button:disabled { opacity: 0.55; cursor: wait; }
+  button.secundario:hover { border-color: var(--acento); }
+
+  main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 20px; }
+  section.panel { background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 18px; min-width: 0; }
+  section.panel > h2 { font-size: 0.95rem; margin: 0 0 14px; display: flex; align-items: center; gap: 8px; }
+  section.panel > h2 .sub { color: var(--texto-2); font-weight: 400; font-size: 0.8rem; }
+  .rejilla-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 960px) { .rejilla-2 { grid-template-columns: 1fr; } }
+
+  /* Tarjetas KPI */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--borde); border-left: 4px solid var(--borde); border-radius: var(--radio); padding: 14px 16px; }
+  .kpi .nombre { font-size: 0.72rem; color: var(--texto-2); text-transform: uppercase; letter-spacing: 0.05em; }
+  .kpi .valor { font-size: 1.7rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kpi .detalle { font-size: 0.75rem; color: var(--texto-2); }
+  .kpi.ok { border-left-color: var(--ok); }
+  .kpi.alerta { border-left-color: var(--alerta); }
+  .kpi.critico { border-left-color: var(--critico); }
+  .kpi.principal .valor { font-size: 2.1rem; }
+
+  /* Mapa de calor */
+  .mapa { width: 100%; border-collapse: separate; border-spacing: 6px; }
+  .mapa th { font-size: 0.75rem; color: var(--texto-2); font-weight: 600; text-align: left; }
+  .mapa td.celda { border-radius: 8px; padding: 10px; text-align: center; font-variant-numeric: tabular-nums; }
+  .mapa td.celda strong { display: block; font-size: 1.15rem; }
+  .mapa td.celda span { font-size: 0.7rem; opacity: 0.85; }
+  .c-ok { background: rgba(62, 207, 142, 0.16); color: #8ff0c2; }
+  .c-alerta { background: rgba(245, 165, 36, 0.18); color: #ffd18a; }
+  .c-critico { background: rgba(239, 83, 80, 0.22); color: #ffaaa8; }
+
+  /* Tablas */
+  .tabla-contenedor { overflow: auto; max-height: 420px; border: 1px solid var(--borde); border-radius: 8px; }
+  table.datos { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  table.datos th, table.datos td { padding: 7px 10px; border-bottom: 1px solid var(--borde); text-align: left; white-space: nowrap; }
+  table.datos th { position: sticky; top: 0; background: var(--panel-2); color: var(--texto-2); font-weight: 600; font-size: 0.75rem; }
+  table.datos td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+  table.datos tr:hover td { background: rgba(255, 255, 255, 0.03); }
+
+  /* Gráfica */
+  .grafica svg { width: 100%; height: auto; display: block; }
+  .leyenda { display: flex; gap: 14px; font-size: 0.75rem; color: var(--texto-2); margin-top: 6px; }
+  .leyenda i { display: inline-block; width: 18px; height: 0; border-top: 2px dashed; vertical-align: middle; margin-right: 4px; }
+
+  /* Copiloto */
+  .pregunta { display: flex; gap: 10px; }
+  .pregunta textarea { flex: 1; resize: vertical; min-height: 44px; }
+  .ejemplos { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .ejemplos button { font-size: 0.78rem; font-weight: 400; padding: 4px 10px; border-radius: 999px; background: transparent; color: var(--texto-2); }
+  .ejemplos button:hover { color: var(--texto); border-color: var(--acento); }
+  .resultado { margin-top: 16px; display: grid; gap: 12px; }
+  .resumen { background: var(--panel-2); border-left: 3px solid var(--acento); padding: 12px 14px; border-radius: 6px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.75rem; color: var(--texto-2); align-items: center; }
+  .insignia { padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .insignia.exito { background: rgba(62, 207, 142, 0.18); color: var(--ok); }
+  .insignia.bloqueado, .insignia.error_sql, .insignia.error_ia { background: rgba(239, 83, 80, 0.2); color: var(--critico); }
+  .insignia.sin_respuesta { background: rgba(245, 165, 36, 0.18); color: var(--alerta); }
+  details.sql summary { cursor: pointer; font-size: 0.8rem; color: var(--texto-2); }
+  pre.codigo {
+    margin: 8px 0 0; padding: 12px; border-radius: 6px; overflow: auto;
+    background: #0a0e12; border: 1px solid var(--borde);
+    font-family: var(--mono); font-size: 0.82rem; color: #c9e3ff; white-space: pre-wrap; word-break: break-word;
+  }
+  .error { background: rgba(239, 83, 80, 0.12); border: 1px solid rgba(239, 83, 80, 0.4); color: #ffb4b2; padding: 10px 12px; border-radius: 6px; }
+  .vacio { color: var(--texto-2); font-size: 0.85rem; }
+
+  /* Acta */
+  .acta-controles { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 14px; }
+  .acta { background: var(--panel-2); border-radius: 8px; padding: 6px 20px 16px; overflow-x: auto; }
+  .acta h1, .acta h2, .acta h3 { color: var(--acento); font-size: 1rem; margin: 18px 0 8px; }
+  .acta table { border-collapse: collapse; font-size: 0.83rem; margin: 8px 0; width: 100%; }
+  .acta th, .acta td { border: 1px solid var(--borde); padding: 5px 8px; text-align: left; }
+  .acta th { background: var(--panel); }
+  .acta ul, .acta ol { padding-left: 20px; }
+  .acta code { font-family: var(--mono); background: #0a0e12; padding: 1px 5px; border-radius: 4px; }
+
+  .cargando { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--borde); border-top-color: var(--acento); border-radius: 50%; animation: giro 0.8s linear infinite; vertical-align: middle; }
+  @keyframes giro { to { transform: rotate(360deg); } }
+  .oculto { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="marca">
+    <div class="logo">SC</div>
+    <div>
+      <h1>ShiftCopilot</h1>
+      <small>Copiloto analítico de producción y cambio de turno</small>
+    </div>
+  </div>
+  <form class="filtros" id="form-filtros">
+    <label>Desde <input type="date" id="f-inicio"></label>
+    <label>Hasta <input type="date" id="f-fin"></label>
+    <label>Línea <select id="f-linea"><option value="">Todas</option></select></label>
+    <label>Turno <select id="f-turno"><option value="">Todos</option></select></label>
+    <button type="submit" class="primario">Aplicar</button>
+    <button type="button" class="secundario" id="btn-limpiar">Limpiar</button>
+  </form>
+</header>
+
+<main>
+  <div class="kpis" id="kpis"><span class="vacio"><span class="cargando"></span> Cargando indicadores…</span></div>
+
+  <div class="rejilla-2">
+    <section class="panel">
+      <h2>OEE por línea y turno <span class="sub">clase mundial ≥ 85 % · crítico &lt; 60 %</span></h2>
+      <div id="mapa"></div>
+    </section>
+    <section class="panel">
+      <h2>Tendencia diaria de OEE</h2>
+      <div class="grafica" id="grafica"></div>
+      <div class="leyenda">
+        <span><i style="border-color: var(--ok)"></i>Clase mundial 85 %</span>
+        <span><i style="border-color: var(--critico)"></i>Crítico 60 %</span>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Principales paros de equipo <span class="sub">ordenados por minutos acumulados</span></h2>
+    <div id="paros"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Pregunta al copiloto <span class="sub">lenguaje natural → SQL validado → resultados</span></h2>
+    <form class="pregunta" id="form-pregunta">
+      <textarea id="pregunta" rows="2" maxlength="500" placeholder="Ej.: ¿Qué línea tuvo más scrap la última semana?"></textarea>
+      <button type="submit" class="primario" id="btn-preguntar">Consultar</button>
+    </form>
+    <div class="ejemplos" id="ejemplos"></div>
+    <div class="resultado" id="resultado"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Acta de cambio de turno <span class="sub">redactada por la IA a partir de los datos del turno</span></h2>
+    <form class="acta-controles" id="form-acta">
+      <label>Fecha <input type="date" id="a-fecha" required></label>
+      <label>Turno <select id="a-turno" required></select></label>
+      <button type="submit" class="primario" id="btn-acta">Generar acta</button>
+      <button type="button" class="secundario oculto" id="btn-copiar">Copiar Markdown</button>
+    </form>
+    <div id="acta"><p class="vacio">Elige una fecha y un turno para generar el acta de entrega.</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>Auditoría de consultas IA <span class="sub">últimos 15 registros de logs_consultas_ia</span>
+      <button type="button" class="secundario" id="btn-logs" style="margin-left:auto; font-size:0.75rem; padding:3px 10px">Actualizar</button>
+    </h2>
+    <div id="logs"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const EJEMPLOS = [
+    '¿Qué línea y turno tienen el peor OEE en los últimos 7 días?',
+    '¿Qué equipo acumula más minutos de paro y cuál es su MTTR?',
+    'Scrap rate por supervisor',
+    'Unidades producidas vs meta por día en la Línea 2',
+    '¿Cuántos paros eléctricos hubo esta semana?'
+  ];
+  let actaMarkdown = '';
+
+  // ---------- Utilidades ----------
+
+  // Todo lo que viene del servidor o de la IA se escapa antes de insertarlo en el DOM.
+  function esc(valor) {
+    return String(valor ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  const fmtNum = new Intl.NumberFormat('es', { maximumFractionDigits: 2 });
+  function fmt(valor, sufijo = '') {
+    if (valor === null || valor === undefined) return '—';
+    return typeof valor === 'number' ? fmtNum.format(valor) + sufijo : esc(valor);
+  }
+
+  function claseOee(oee) {
+    if (oee === null || oee === undefined) return '';
+    if (oee >= 85) return 'ok';
+    if (oee >= 60) return 'alerta';
+    return 'critico';
+  }
+
+  async function api(url, opciones) {
+    const resp = await fetch(url, opciones);
+    const cuerpo = await resp.json().catch(() => ({ error: 'Respuesta no válida del servidor.' }));
+    return { ok: resp.ok, status: resp.status, cuerpo };
+  }
+
+  function filtrosActuales() {
+    const p = new URLSearchParams();
+    if ($('f-inicio').value) p.set('fechaInicio', $('f-inicio').value);
+    if ($('f-fin').value) p.set('fechaFin', $('f-fin').value);
+    if ($('f-linea').value) p.set('linea', $('f-linea').value);
+    if ($('f-turno').value) p.set('turno', $('f-turno').value);
+    return p.toString();
+  }
+
+  function tablaHtml(columnas, filas, { numericas } = {}) {
+    if (!filas.length) return '<p class="vacio">La consulta no devolvió filas.</p>';
+    const esNum = (col) => numericas ? numericas.includes(col) : filas.some((f) => typeof f[col] === 'number');
+    const cab = columnas.map((c) => `<th>${esc(c)}</th>`).join('');
+    const cuerpo = filas.map((f) =>
+      '<tr>' + columnas.map((c) => `<td class="${esNum(c) ? 'num' : ''}">${fmt(f[c])}</td>`).join('') + '</tr>'
+    ).join('');
+    return `<div class="tabla-contenedor"><table class="datos"><thead><tr>${cab}</tr></thead><tbody>${cuerpo}</tbody></table></div>`;
+  }
+
+  // ---------- KPIs ----------
+
+  function tarjeta(nombre, valor, detalle, clase = '', principal = false) {
+    return `<div class="kpi ${clase} ${principal ? 'principal' : ''}">
+      <div class="nombre">${esc(nombre)}</div>
+      <div class="valor">${valor}</div>
+      <div class="detalle">${detalle}</div>
+    </div>`;
+  }
+
+  function pintarKpis(g) {
+    if (!g || !g.turnos) {
+      $('kpis').innerHTML = '<p class="vacio">No hay turnos para los filtros seleccionados.</p>';
+      return;
+    }
+    $('kpis').innerHTML = [
+      tarjeta('OEE', fmt(g.oee_pct, ' %'), esc(g.clasificacion_oee) + ` · ${g.turnos} turnos`, claseOee(g.oee_pct), true),
+      tarjeta('Disponibilidad', fmt(g.disponibilidad_pct, ' %'), 'tiempo operativo / planificado', claseOee(g.disponibilidad_pct)),
+      tarjeta('Rendimiento', fmt(g.rendimiento_pct, ' %'), 'producción real / ideal', claseOee(g.rendimiento_pct)),
+      tarjeta('Calidad', fmt(g.calidad_pct, ' %'), 'unidades buenas / producidas', claseOee(g.calidad_pct)),
+      tarjeta('Scrap rate', fmt(g.scrap_rate_pct, ' %'), `${fmt(g.unidades_defectuosas)} unidades defectuosas`,
+        g.scrap_rate_pct > 5 ? 'critico' : g.scrap_rate_pct > 3 ? 'alerta' : 'ok'),
+      tarjeta('MTTR', fmt(g.mttr_min, ' min'), `${fmt(g.num_paros)} paros · ${fmt(g.minutos_paro)} min`,
+        g.mttr_min > 60 ? 'critico' : g.mttr_min > 30 ? 'alerta' : 'ok'),
+      tarjeta('Cumplimiento de meta', fmt(g.cumplimiento_meta_pct, ' %'), `${fmt(g.unidades_producidas)} / ${fmt(g.meta_unidades)} uds`,
+        claseOee(g.cumplimiento_meta_pct))
+    ].join('');
+  }
+
+  function pintarMapa(filas) {
+    if (!filas.length) { $('mapa').innerHTML = '<p class="vacio">Sin datos.</p>'; return; }
+    const lineas = [...new Set(filas.map((f) => f.linea))];
+    const turnos = [...new Set(filas.map((f) => f.turno))]
+      .sort((a, b) => ['Matutino', 'Vespertino', 'Nocturno'].indexOf(a) - ['Matutino', 'Vespertino', 'Nocturno'].indexOf(b));
+    const buscar = (l, t) => filas.find((f) => f.linea === l && f.turno === t);
+    let html = '<table class="mapa"><thead><tr><th></th>' + turnos.map((t) => `<th>${esc(t)}</th>`).join('') + '</tr></thead><tbody>';
+    for (const l of lineas) {
+      html += `<tr><th>${esc(l)}</th>`;
+      for (const t of turnos) {
+        const f = buscar(l, t);
+        html += f
+          ? `<td class="celda c-${claseOee(f.oee_pct)}" title="Disp. ${fmt(f.disponibilidad_pct, ' %')} · Rend. ${fmt(f.rendimiento_pct, ' %')} · Cal. ${fmt(f.calidad_pct, ' %')}">
+               <strong>${fmt(f.oee_pct, ' %')}</strong><span>Scrap ${fmt(f.scrap_rate_pct, ' %')} · MTTR ${fmt(f.mttr_min, ' min')}</span></td>`
+          : '<td class="celda">—</td>';
+      }
+      html += '</tr>';
+    }
+    $('mapa').innerHTML = html + '</tbody></table>';
+  }
+
+  function pintarGrafica(serie) {
+    const puntos = serie.filter((d) => d.oee_pct !== null);
+    if (puntos.length < 2) { $('grafica').innerHTML = '<p class="vacio">Se necesitan al menos dos días para la tendencia.</p>'; return; }
+    const W = 600, H = 240, m = { izq: 40, der: 12, sup: 12, inf: 28 };
+    const ancho = W - m.izq - m.der, alto = H - m.sup - m.inf;
+    const valores = puntos.map((d) => d.oee_pct);
+    const yMin = Math.max(0, Math.floor(Math.min(55, ...valores) / 5) * 5);
+    const yMax = Math.min(100, Math.ceil(Math.max(90, ...valores) / 5) * 5);
+    const x = (i) => m.izq + (i / (puntos.length - 1)) * ancho;
+    const y = (v) => m.sup + alto - ((v - yMin) / (yMax - yMin)) * alto;
+
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tendencia diaria de OEE">`;
+    for (let v = yMin; v <= yMax; v += 10) {
+      svg += `<line x1="${m.izq}" x2="${W - m.der}" y1="${y(v)}" y2="${y(v)}" stroke="#2a3541" stroke-width="1"/>`;
+      svg += `<text x="${m.izq - 6}" y="${y(v) + 4}" fill="#9aa7b4" font-size="10" text-anchor="end">${v}</text>`;
+    }
+    for (const [ref, color] of [[85, '#3ecf8e'], [60, '#ef5350']]) {
+      if (ref >= yMin && ref <= yMax) {
+        svg += `<line x1="${m.izq}" x2="${W - m.der}" y1="${y(ref)}" y2="${y(ref)}" stroke="${color}" stroke-dasharray="5 4" stroke-width="1.2"/>`;
+      }
+    }
+    const paso = Math.ceil(puntos.length / 8);
+    puntos.forEach((d, i) => {
+      if (i % paso === 0 || i === puntos.length - 1) {
+        svg += `<text x="${x(i)}" y="${H - 8}" fill="#9aa7b4" font-size="10" text-anchor="middle">${esc(d.fecha.slice(5))}</text>`;
+      }
+    });
+    const ruta = puntos.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d.oee_pct).toFixed(1)}`).join(' ');
+    svg += `<path d="${ruta}" fill="none" stroke="#f5a524" stroke-width="2.2" stroke-linejoin="round"/>`;
+    puntos.forEach((d, i) => {
+      svg += `<circle cx="${x(i)}" cy="${y(d.oee_pct)}" r="3.5" fill="#161d24" stroke="#f5a524" stroke-width="2"><title>${esc(d.fecha)}: OEE ${fmt(d.oee_pct, ' %')}</title></circle>`;
+    });
+    $('grafica').innerHTML = svg + '</svg>';
+  }
+
+  function pintarParos(filas) {
+    const renombrar = filas.map((f) => ({ Equipo: f.equipo, Categoría: f.categoria_falla, Paros: f.num_paros, 'Minutos de paro': f.minutos_paro, 'MTTR (min)': f.mttr_min }));
+    $('paros').innerHTML = filas.length
+      ? tablaHtml(['Equipo', 'Categoría', 'Paros', 'Minutos de paro', 'MTTR (min)'], renombrar)
+      : '<p class="vacio">No hay paros registrados para estos filtros.</p>';
+  }
+
+  async function cargarKpis() {
+    const { ok, cuerpo } = await api('/api/kpis?' + filtrosActuales());
+    if (!ok) { $('kpis').innerHTML = `<div class="error">${esc(cuerpo.error)}</div>`; return; }
+    pintarKpis(cuerpo.general);
+    pintarMapa(cuerpo.porLineaTurno);
+    pintarGrafica(cuerpo.tendencia);
+    pintarParos(cuerpo.principalesParos);
+  }
+
+  async function cargarFiltros() {
+    const { ok, cuerpo } = await api('/api/filtros');
+    if (!ok) return;
+    for (const l of cuerpo.lineas) $('f-linea').insertAdjacentHTML('beforeend', `<option>${esc(l)}</option>`);
+    for (const t of cuerpo.turnos) {
+      $('f-turno').insertAdjacentHTML('beforeend', `<option>${esc(t)}</option>`);
+      $('a-turno').insertAdjacentHTML('beforeend', `<option>${esc(t)}</option>`);
+    }
+    for (const id of ['f-inicio', 'f-fin', 'a-fecha']) {
+      $(id).min = cuerpo.fechaInicio;
+      $(id).max = cuerpo.fechaFin;
+    }
+    $('a-fecha').value = cuerpo.fechaFin;
+  }
+
+  // ---------- Copiloto Text-to-SQL ----------
+
+  async function consultar(pregunta) {
+    const boton = $('btn-preguntar');
+    boton.disabled = true;
+    $('resultado').innerHTML = '<p class="vacio"><span class="cargando"></span> Traduciendo la pregunta a SQL y consultando la base de datos…</p>';
+
+    let respuesta;
+    try {
+      respuesta = await api('/api/consulta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pregunta })
+      });
+    } catch (err) {
+      $('resultado').innerHTML = `<div class="error">No se pudo contactar al servidor: ${esc(err.message)}</div>`;
+      boton.disabled = false;
+      return;
+    }
+    const { ok, cuerpo } = respuesta;
+    const estado = cuerpo.estado || (ok ? 'exito' : 'error_ia');
+    const sqlHtml = cuerpo.sql
+      ? `<details class="sql" ${ok ? '' : 'open'}><summary>SQL ${ok ? 'ejecutado' : 'generado (no ejecutado)'}</summary><pre class="codigo">${esc(cuerpo.sql)}</pre></details>`
+      : '';
+
+    if (!ok) {
+      $('resultado').innerHTML = `
+        <div class="meta"><span class="insignia ${esc(estado)}">${esc(estado.replace('_', ' '))}</span></div>
+        <div class="error">${esc(cuerpo.error)}</div>
+        ${sqlHtml}`;
+    } else {
+      const resumen = cuerpo.resumen
+        ? `<div class="resumen">${esc(cuerpo.resumen)}</div>`
+        : `<div class="error">No se pudo generar el resumen: ${esc(cuerpo.errorResumen)}</div>`;
+      $('resultado').innerHTML = `
+        <div class="meta">
+          <span class="insignia exito">éxito</span>
+          <span>${fmt(cuerpo.totalFilas)} filas${cuerpo.truncado ? ' (se muestran las primeras 500)' : ''}</span>
+          <span>· ${fmt(cuerpo.latenciaMs)} ms</span>
+          <span>· ${fmt(cuerpo.tokens)} tokens</span>
+        </div>
+        ${resumen}
+        ${sqlHtml}
+        ${tablaHtml(cuerpo.columnas, cuerpo.filas)}`;
+    }
+    boton.disabled = false;
+    cargarLogs();
+  }
+
+  // ---------- Acta de cambio de turno ----------
+
+  // Markdown mínimo y seguro: se escapa todo y luego se aplican encabezados, listas, tablas y negritas.
+  function markdownAHtml(md) {
+    const enLinea = (t) => esc(t)
+      // Caracteres escapados con "\" (p. ej. \*) se muestran literalmente y no abren negritas.
+      .replace(/\\([*_#`\\])/g, (_, c) => `&#${c.charCodeAt(0)};`)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+    const lineas = md.replace(/\r/g, '').split('\n');
+    let html = '';
+    let i = 0;
+    while (i < lineas.length) {
+      const l = lineas[i];
+      if (/^\s*\|/.test(l)) {
+        const bloque = [];
+        while (i < lineas.length && /^\s*\|/.test(lineas[i])) bloque.push(lineas[i++]);
+        const celdas = (fila) => fila.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        // La fila separadora (| --- | :---: |) solo contiene barras, guiones, dos puntos y espacios.
+        const esSeparador = (f) => f.includes('-') && /^[\s|:-]+$/.test(f);
+        const filas = bloque.filter((f) => !esSeparador(f));
+        if (filas.length) {
+          html += '<table><thead><tr>' + celdas(filas[0]).map((c) => `<th>${enLinea(c)}</th>`).join('') + '</tr></thead><tbody>';
+          html += filas.slice(1).map((f) => '<tr>' + celdas(f).map((c) => `<td>${enLinea(c)}</td>`).join('') + '</tr>').join('');
+          html += '</tbody></table>';
+        }
+        continue;
+      }
+      const titulo = l.match(/^(#{1,4})\s+(.*)$/);
+      if (titulo) { const n = Math.min(titulo[1].length + 1, 4); html += `<h${n}>${enLinea(titulo[2])}</h${n}>`; i++; continue; }
+      if (/^\s*[-*]\s+/.test(l)) {
+        html += '<ul>';
+        while (i < lineas.length && /^\s*[-*]\s+/.test(lineas[i])) html += `<li>${enLinea(lineas[i++].replace(/^\s*[-*]\s+/, ''))}</li>`;
+        html += '</ul>';
+        continue;
+      }
+      if (/^\s*\d+[.)]\s+/.test(l)) {
+        html += '<ol>';
+        while (i < lineas.length && /^\s*\d+[.)]\s+/.test(lineas[i])) html += `<li>${enLinea(lineas[i++].replace(/^\s*\d+[.)]\s+/, ''))}</li>`;
+        html += '</ol>';
+        continue;
+      }
+      if (l.trim()) html += `<p>${enLinea(l)}</p>`;
+      i++;
+    }
+    return html;
+  }
+
+  async function generarActa() {
+    const fecha = $('a-fecha').value;
+    const turno = $('a-turno').value;
+    const boton = $('btn-acta');
+    boton.disabled = true;
+    $('btn-copiar').classList.add('oculto');
+    $('acta').innerHTML = '<p class="vacio"><span class="cargando"></span> Reuniendo datos del turno y redactando el acta…</p>';
+
+    const { ok, status, cuerpo } = await api(`/api/acta?${new URLSearchParams({ fecha, turno })}`);
+    if (ok) {
+      actaMarkdown = cuerpo.acta;
+      $('acta').innerHTML = `<div class="acta">${markdownAHtml(cuerpo.acta)}</div>`;
+      $('btn-copiar').classList.remove('oculto');
+    } else if (status === 502 && cuerpo.datos) {
+      // La IA falló, pero se muestran los indicadores del turno igualmente.
+      const d = cuerpo.datos;
+      $('acta').innerHTML = `
+        <div class="error">No se pudo redactar el acta con IA: ${esc(cuerpo.error)}. Se muestran los datos del turno.</div>
+        <p class="vacio">Supervisor(es): ${esc(d.supervisores.join(', '))} · OEE del turno: ${fmt(d.resumen.oee_pct, ' %')}</p>
+        ${tablaHtml(['linea', 'oee_pct', 'disponibilidad_pct', 'rendimiento_pct', 'calidad_pct', 'scrap_rate_pct', 'num_paros', 'minutos_paro'], d.porLinea)}
+        <h3 style="font-size:0.9rem; margin:14px 0 8px">Paros registrados</h3>
+        ${tablaHtml(['linea', 'equipo', 'categoria_falla', 'minutos_paro', 'descripcion'], d.paros)}`;
+    } else {
+      $('acta').innerHTML = `<div class="error">${esc(cuerpo.error)}</div>`;
+    }
+    boton.disabled = false;
+  }
+
+  // ---------- Auditoría ----------
+
+  async function cargarLogs() {
+    const { ok, cuerpo } = await api('/api/logs?limite=15');
+    if (!ok) { $('logs').innerHTML = `<div class="error">${esc(cuerpo.error)}</div>`; return; }
+    if (!cuerpo.length) { $('logs').innerHTML = '<p class="vacio">Aún no hay consultas registradas.</p>'; return; }
+    const filas = cuerpo.map((l) => ({
+      Fecha: l.creado_en,
+      Estado: l.estado,
+      Pregunta: l.pregunta_usuario,
+      'SQL generado': l.sql_generado ? (l.sql_generado.length > 70 ? l.sql_generado.slice(0, 70) + '…' : l.sql_generado) : '—',
+      'Latencia (ms)': l.latencia_ms,
+      Tokens: l.tokens_usados
+    }));
+    $('logs').innerHTML = tablaHtml(Object.keys(filas[0]), filas);
+  }
+
+  // ---------- Eventos ----------
+
+  $('form-filtros').addEventListener('submit', (e) => { e.preventDefault(); cargarKpis(); });
+  $('btn-limpiar').addEventListener('click', () => { $('form-filtros').reset(); cargarKpis(); });
+
+  $('form-pregunta').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const pregunta = $('pregunta').value.trim();
+    if (pregunta.length >= 3) consultar(pregunta);
+  });
+  $('pregunta').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form-pregunta').requestSubmit(); }
+  });
+  $('ejemplos').innerHTML = EJEMPLOS.map((q) => `<button type="button">${esc(q)}</button>`).join('');
+  $('ejemplos').addEventListener('click', (e) => {
+    if (e.target.tagName !== 'BUTTON') return;
+    $('pregunta').value = e.target.textContent;
+    $('form-pregunta').requestSubmit();
+  });
+
+  $('form-acta').addEventListener('submit', (e) => { e.preventDefault(); generarActa(); });
+  $('btn-copiar').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(actaMarkdown);
+    $('btn-copiar').textContent = '¡Copiado!';
+    setTimeout(() => { $('btn-copiar').textContent = 'Copiar Markdown'; }, 1500);
+  });
+  $('btn-logs').addEventListener('click', cargarLogs);
+
+  cargarFiltros().then(cargarKpis);
+  cargarLogs();
+})();
+</script>
+</body>
+</html>
