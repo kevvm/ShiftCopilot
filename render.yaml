@@ -5,8 +5,10 @@ services:
     name: shiftcopilot
     runtime: node
     plan: free
+    # sqlite3 se compila desde el código: el binario precompilado exige GLIBC 2.38,
+    # más nuevo que el del sistema de Render.
     # La base SQLite no se sube a Git: se genera con datos de prueba en cada despliegue.
-    buildCommand: npm ci && npm run seed
+    buildCommand: npm ci --build-from-source=sqlite3 && npm run seed
     startCommand: npm start
     healthCheckPath: /api/salud
     envVars:

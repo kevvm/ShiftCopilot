@@ -177,7 +177,7 @@ El repositorio incluye un Blueprint ([`render.yaml`](render.yaml)) que configura
 2. En [Render](https://render.com), elige **New → Blueprint** y selecciona el repositorio.
 3. Cuando Render lo pida, escribe el valor de `AI_API_KEY`. Se guarda solo en Render, nunca en el repositorio.
 4. Pulsa **Apply**. Render ejecuta:
-   - **Build:** `npm ci && npm run seed`, que instala las dependencias y genera `produccion.db` con los datos de prueba.
+   - **Build:** `npm ci --build-from-source=sqlite3 && npm run seed`, que instala las dependencias y genera `produccion.db` con los datos de prueba. `sqlite3` se compila desde el código porque su binario precompilado exige GLIBC 2.38, más nuevo que el del sistema de Render.
    - **Start:** `npm start`.
    - **Health check:** `/api/salud`.
 
