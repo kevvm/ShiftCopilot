@@ -10,8 +10,13 @@ const { validarSql } = require('./sqlGuard');
 const PORT = process.env.PORT || 3000;
 const MAX_FILAS_RESPUESTA = 500;
 const MAX_LARGO_PREGUNTA = 500;
+const LIMITE_CONSULTAS_IA = parseInt(process.env.LIMITE_CONSULTAS_IA, 10) || 30; // por IP y por hora
+const VENTANA_LIMITE_MS = 60 * 60 * 1000;
 
 const app = express();
+// En Render (y otros PaaS) la app corre detrás de un proxy: así req.ip es la IP real del cliente.
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -36,6 +41,36 @@ async function registrarConsulta({ pregunta, sql = null, latenciaMs, tokens = 0,
     console.error('No se pudo registrar la consulta en la auditoría:', err.message);
   }
 }
+
+// Límite de uso de la IA por IP (ventana deslizante en memoria) para proteger la cuota de Gemini
+// cuando la app está publicada. Devuelve true si la petición puede continuar.
+const usoIaPorIp = new Map();
+function dentroDelLimite(ip) {
+  const ahora = Date.now();
+  const recientes = (usoIaPorIp.get(ip) || []).filter((t) => ahora - t < VENTANA_LIMITE_MS);
+  if (recientes.length >= LIMITE_CONSULTAS_IA) {
+    usoIaPorIp.set(ip, recientes);
+    return false;
+  }
+  recientes.push(ahora);
+  usoIaPorIp.set(ip, recientes);
+  return true;
+}
+setInterval(() => {
+  const ahora = Date.now();
+  for (const [ip, tiempos] of usoIaPorIp) {
+    if (!tiempos.some((t) => ahora - t < VENTANA_LIMITE_MS)) usoIaPorIp.delete(ip);
+  }
+}, 10 * 60 * 1000).unref();
+
+const MENSAJE_LIMITE = `Se alcanzó el límite de ${LIMITE_CONSULTAS_IA} consultas a la IA por hora. Inténtalo más tarde.`;
+
+// ---------- Salud (health check de Render) ----------
+
+app.get('/api/salud', async (req, res) => {
+  const { n } = await db.get('SELECT COUNT(*) AS n FROM produccion_turnos');
+  res.json({ estado: 'ok', turnos: n, modeloIa: ia.MODELO, iaConfigurada: Boolean(process.env.AI_API_KEY) });
+});
 
 // ---------- KPIs ----------
 
@@ -73,6 +108,11 @@ app.post('/api/consulta', async (req, res) => {
   const pregunta = typeof req.body.pregunta === 'string' ? req.body.pregunta.trim() : '';
   if (pregunta.length < 3 || pregunta.length > MAX_LARGO_PREGUNTA) {
     return res.status(400).json({ error: `La pregunta debe tener entre 3 y ${MAX_LARGO_PREGUNTA} caracteres.` });
+  }
+
+  if (!dentroDelLimite(req.ip)) {
+    await registrarConsulta({ pregunta, latenciaMs: 0, estado: 'limitado' });
+    return res.status(429).json({ estado: 'limitado', error: MENSAJE_LIMITE });
   }
 
   const inicio = Date.now();
@@ -160,6 +200,8 @@ app.get('/api/acta', async (req, res) => {
 
   const datos = await kpi.datosCambioTurno({ fecha, turno });
   if (!datos) return res.status(404).json({ error: `No hay registros para el turno ${turno} del ${fecha}.` });
+
+  if (!dentroDelLimite(req.ip)) return res.status(429).json({ error: MENSAJE_LIMITE, datos });
 
   try {
     const { texto, tokens } = await ia.generarActaTurno(datos);

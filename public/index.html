@@ -111,7 +111,7 @@
   .insignia { padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   .insignia.exito { background: rgba(62, 207, 142, 0.18); color: var(--ok); }
   .insignia.bloqueado, .insignia.error_sql, .insignia.error_ia { background: rgba(239, 83, 80, 0.2); color: var(--critico); }
-  .insignia.sin_respuesta { background: rgba(245, 165, 36, 0.18); color: var(--alerta); }
+  .insignia.sin_respuesta, .insignia.limitado { background: rgba(245, 165, 36, 0.18); color: var(--alerta); }
   details.sql summary { cursor: pointer; font-size: 0.8rem; color: var(--texto-2); }
   pre.codigo {
     margin: 8px 0 0; padding: 12px; border-radius: 6px; overflow: auto;
@@ -492,8 +492,8 @@
       actaMarkdown = cuerpo.acta;
       $('acta').innerHTML = `<div class="acta">${markdownAHtml(cuerpo.acta)}</div>`;
       $('btn-copiar').classList.remove('oculto');
-    } else if (status === 502 && cuerpo.datos) {
-      // La IA falló, pero se muestran los indicadores del turno igualmente.
+    } else if ((status === 502 || status === 429) && cuerpo.datos) {
+      // La IA falló o se alcanzó el límite de uso, pero se muestran los indicadores del turno igualmente.
       const d = cuerpo.datos;
       $('acta').innerHTML = `
         <div class="error">No se pudo redactar el acta con IA: ${esc(cuerpo.error)}. Se muestran los datos del turno.</div>

@@ -97,6 +97,7 @@ Otras medidas:
 - La clave de la API se lee de `process.env.AI_API_KEY` y nunca se sube al repositorio.
 - Las agrupaciones de KPIs usan una lista blanca de columnas y todos los filtros van como parámetros.
 - El frontend escapa todo el contenido que llega de la IA o de la base antes de insertarlo en la página.
+- Las llamadas a la IA (consultas y actas) tienen un límite por IP y por hora, configurable con `LIMITE_CONSULTAS_IA`, para proteger la cuota de Gemini cuando la app está publicada.
 
 ## Indicadores y fórmulas
 
@@ -134,7 +135,7 @@ El esquema completo está en [`sql/schema.sql`](sql/schema.sql).
 ## Instalación y uso
 
 **Requisitos:**
-- Node.js 18 o superior.
+- Node.js 24.
 - Una clave de API de Google Gemini, que puedes obtener en [Google AI Studio](https://aistudio.google.com/).
 
 ```bash
@@ -155,6 +156,7 @@ cp .env.example .env
 | `PORT` | No | Puerto del servidor (por defecto `3000`). |
 | `AI_MODEL` | No | Modelo de Gemini (por defecto `gemini-3.5-flash-lite`). |
 | `DB_PATH` | No | Ruta de la base SQLite (por defecto `./produccion.db`). |
+| `LIMITE_CONSULTAS_IA` | No | Consultas a la IA permitidas por IP y por hora (por defecto `30`). |
 
 Genera los datos de prueba e inicia el servidor:
 
@@ -167,10 +169,29 @@ Abre <http://localhost:3000>.
 
 > Sin una `AI_API_KEY` válida, el tablero de KPIs sigue funcionando. El copiloto muestra el error de la IA y el acta muestra los indicadores del turno sin la redacción automática.
 
+## Despliegue en Render
+
+El repositorio incluye un Blueprint ([`render.yaml`](render.yaml)) que configura el servicio web automáticamente.
+
+1. Sube el repositorio a GitHub.
+2. En [Render](https://render.com), elige **New → Blueprint** y selecciona el repositorio.
+3. Cuando Render lo pida, escribe el valor de `AI_API_KEY`. Se guarda solo en Render, nunca en el repositorio.
+4. Pulsa **Apply**. Render ejecuta:
+   - **Build:** `npm ci && npm run seed`, que instala las dependencias y genera `produccion.db` con los datos de prueba.
+   - **Start:** `npm start`.
+   - **Health check:** `/api/salud`.
+
+Si prefieres crear el servicio a mano (**New → Web Service**), usa esos mismos comandos de build y start, y agrega las variables de entorno de la tabla de instalación.
+
+**A tener en cuenta en el plan gratuito:**
+- El servicio se suspende tras unos 15 minutos sin tráfico, y la primera visita después tarda en responder.
+- El disco no es persistente: en cada despliegue o reinicio, la base se regenera con datos de prueba nuevos y la auditoría empieza vacía. Para conservarla, habría que usar un disco persistente de Render y apuntar `DB_PATH` a él.
+
 ## API
 
 | Método | Ruta | Descripción |
 |---|---|---|
+| `GET` | `/api/salud` | Health check: estado del servidor y número de turnos en la base. |
 | `GET` | `/api/filtros` | Líneas, turnos y rango de fechas disponibles. |
 | `GET` | `/api/kpis` | KPIs generales, por línea, por turno, línea × turno, tendencia diaria y principales paros. Filtros opcionales: `fechaInicio`, `fechaFin`, `fecha`, `linea`, `turno`. |
 | `POST` | `/api/consulta` | Cuerpo `{ "pregunta": "..." }`. Devuelve SQL, columnas, filas, resumen, latencia y tokens. |
@@ -186,6 +207,7 @@ Abre <http://localhost:3000>.
 | `sin_respuesta` | La IA indicó que la pregunta no se puede responder con los datos. | 422 |
 | `error_sql` | El SQL era válido, pero falló al ejecutarse. | 422 |
 | `error_ia` | No se pudo obtener respuesta de Gemini. | 502 |
+| `limitado` | Se superó el límite de consultas a la IA por hora. | 429 |
 
 ## Estructura del proyecto
 
@@ -205,6 +227,7 @@ ShiftCopilot/
 │   ├── sqlGuard.js       # Validación del SQL generado por la IA
 │   └── seed.js           # Generador de datos de prueba
 ├── .env.example
+├── render.yaml           # Blueprint de despliegue en Render
 └── package.json
 ```
 
@@ -215,4 +238,5 @@ ShiftCopilot/
 - [x] Text-to-SQL seguro y acta de cambio de turno con Gemini.
 - [x] Interfaz analítica.
 - [ ] Guía de usuario (`docs/guia-usuario.md`).
-- [ ] Despliegue en Render.
+- [x] Configuración de despliegue en Render (`render.yaml`).
+- [ ] Publicar el servicio en Render.

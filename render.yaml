@@ -1,0 +1,18 @@
+# Blueprint de Render: crea el servicio web de ShiftCopilot.
+# En Render: New → Blueprint → selecciona este repositorio.
+services:
+  - type: web
+    name: shiftcopilot
+    runtime: node
+    plan: free
+    # La base SQLite no se sube a Git: se genera con datos de prueba en cada despliegue.
+    buildCommand: npm ci && npm run seed
+    startCommand: npm start
+    healthCheckPath: /api/salud
+    envVars:
+      - key: AI_API_KEY
+        sync: false # Render pedirá el valor al crear el servicio; nunca se guarda en el repositorio.
+      - key: AI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LIMITE_CONSULTAS_IA
+        value: "30"
